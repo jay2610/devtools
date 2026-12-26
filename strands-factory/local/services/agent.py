@@ -17,7 +17,7 @@ import threading
 import urllib.request
 from typing import Any
 
-from strands.sandbox.docker import DockerSandbox
+from strands.sandbox.ssh import SshSandbox
 from strands.sandbox.types import StreamChunk
 
 import strandly.core.agent as agent_module
@@ -30,29 +30,38 @@ logger = logging.getLogger("strandly.local.agent")
 _open = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
 
 
-class LocalSandbox(DockerSandbox):
-    """The shared Docker container, with one working folder per chat and support for attachments."""
+class LocalSandbox(SshSandbox):
+    """The sandbox container, with one working folder per chat and support for attachments."""
 
-    def __init__(self, container: str, session_key: str | None) -> None:
+    def __init__(self, session_key: str | None) -> None:
         name = (
             hashlib.sha256(session_key.encode()).hexdigest()[:16] if session_key else "no-session"
         )
-        super().__init__(container, working_dir=f"{WORKSPACE}/chats/{name}")
+        super().__init__(
+            "sandbox@sandbox",
+            port=2222,
+            working_dir=f"{WORKSPACE}/chats/{name}",
+            identity_file=os.path.join(os.environ["LOCAL_STATE"], "sandbox_key"),
+            ssh_options=["ConnectTimeout=20"],
+            # A rebuilt sandbox has a new host key. Only its container answers to this name.
+            allow_unknown_hosts=True,
+        )
         self._ready = False
         self._lock = threading.Lock()
         self._downloads: list[concurrent.futures.Future[dict[str, str]]] = []
 
-    def _docker(self, script: str, *args: str, data: bytes | None = None) -> None:
+    def _ssh(self, command: str, data: bytes = b"") -> None:
         done = subprocess.run(
-            ["docker", "exec", "-i", self.container, "sh", "-c", script, "sh", *args],
-            input=data if data is not None else b"",
+            ["ssh", "-i", str(self._identity_file), "-p", str(self._port)]
+            + ["-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "-o", "LogLevel=ERROR"]
+            + ["-o", "ConnectTimeout=20", self.host, command],
+            input=data,
             capture_output=True,
             timeout=300,
         )
         if done.returncode:
-            raise RuntimeError(
-                done.stderr.decode(errors="replace").strip()[:300] or "docker exec failed"
-            )
+            reason = done.stderr.decode(errors="replace").strip()[:300]
+            raise RuntimeError(reason or "the sandbox did not answer")
 
     def start_downloads(
         self, files: list[dict[str, Any]]
@@ -68,12 +77,9 @@ class LocalSandbox(DockerSandbox):
                         data = response.read()
                     if len(data) != file["size"]:
                         raise ValueError(f"{len(data)} bytes arrived, not {file['size']}")
-                    self._docker(
-                        'mkdir -p "$1" && cat > "$2"',
-                        posixpath.dirname(file["path"]),
-                        file["path"],
-                        data=data,
-                    )
+                    path = file["path"]
+                    folder = shlex.quote(posixpath.dirname(path))
+                    self._ssh(f"mkdir -p {folder} && cat > {shlex.quote(path)}", data)
                     results[file["path"]] = "ok"
                 except Exception as error:  # noqa: BLE001 - told to the model with the next command
                     logger.warning("attachment %s was not copied: %s", file["name"], error)
@@ -89,7 +95,7 @@ class LocalSandbox(DockerSandbox):
         import asyncio
 
         if not self._ready:
-            await asyncio.to_thread(self._docker, f"mkdir -p {shlex.quote(str(self.working_dir))}")
+            await asyncio.to_thread(self._ssh, f"mkdir -p {shlex.quote(str(self.working_dir))}")
             self._ready = True
         with self._lock:
             pending, self._downloads = self._downloads, []
@@ -105,7 +111,7 @@ class LocalSandbox(DockerSandbox):
 
 def _build_sandbox(config: Any, ctx: Any = None) -> LocalSandbox:
     key = (ctx.session_key or ctx.session_id) if ctx else None
-    return LocalSandbox(os.environ["STRANDLY_LOCAL_DOCKER_CONTAINER"], key)
+    return LocalSandbox(key)
 
 
 class RequireKey:

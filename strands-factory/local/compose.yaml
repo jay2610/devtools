@@ -1,0 +1,60 @@
+# Strandly on this computer. See README.md.
+#   docker compose up -d --build
+name: strandly
+
+services:
+  app: # portal, agent and AWS emulator; only the portal is reachable, and only from this computer
+    build:
+      context: ..
+      dockerfile: local/Dockerfile
+    env_file: .env
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?Add your Anthropic API key to .env}
+      PORTAL_PORT: ${PORTAL_PORT:-5180}
+    ports:
+      - "127.0.0.1:${PORTAL_PORT:-5180}:${PORTAL_PORT:-5180}"
+    volumes:
+      - ./state:/app/local/state
+      - sandbox-key:/sandbox-key
+    depends_on:
+      - sandbox
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import os, urllib.request as r
+          for url in ("8080/ping", os.environ["PORTAL_PORT"] + "/config.json"):
+              r.urlopen("http://127.0.0.1:" + url, timeout=5)
+      interval: 30s
+      start_period: 90s
+      start_interval: 2s
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 90s # it saves before it stops
+    restart: unless-stopped
+
+  sandbox: # where Strandly's commands run; it gets no keys and sees only workspace/
+    build:
+      context: sandbox
+      additional_contexts:
+        base: service:sandbox-base
+    platform: linux/arm64 # the project's sandbox image exists for arm64 only
+    volumes:
+      - ./workspace:/mnt/workspace
+      - sandbox-key:/sandbox-key:ro
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  sandbox-base: # built for the image above, never started
+    build:
+      context: ../sandbox
+      dockerfile: Dockerfile.sandbox
+    platform: linux/arm64
+    scale: 0
+
+volumes:
+  sandbox-key:

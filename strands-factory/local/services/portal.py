@@ -65,7 +65,7 @@ CSP = "; ".join(
 )
 LOCKED = """<!doctype html><title>Strandly</title><body style="font:16px system-ui;max-width:32em;margin:4em auto">
 <h1>Open Strandly from your terminal</h1><p>This portal is private to your computer. Use the link that
-<code>start.sh</code> printed; it signs this browser in.</p>"""
+<code>docker compose logs app</code> shows; it signs this browser in.</p>"""
 
 logger = logging.getLogger("strandly.local.portal")
 
@@ -108,7 +108,9 @@ def _signed_in(request: Request) -> bool:
 
 def _refusal(request: Request) -> Response | None:
     if not _signed_in(request):
-        return JSONResponse({"error": "Open the link that start.sh printed to sign in."}, 401)
+        return JSONResponse(
+            {"error": "Open the link that `docker compose logs app` shows to sign in."}, 401
+        )
     if request.method not in ("GET", "HEAD"):
         # A page on another site, or another local port, must not act through this browser.
         if request.headers.get("origin", "").removeprefix("http://") not in HOSTS:
@@ -313,7 +315,8 @@ def main() -> None:
     )
     app.add_middleware(LocalOnly)
     _start_background()
-    uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")
+    # The container's port is published on this computer's 127.0.0.1 only (compose.yaml).
+    uvicorn.run(app, host="0.0.0.0", port=PORT, log_level="warning")
 
 
 if __name__ == "__main__":

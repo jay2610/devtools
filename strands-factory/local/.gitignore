@@ -1,5 +1,2 @@
-# Your settings, data and the emulator's environment
+# Your keys and settings
 .env
-state/
-workspace/
-.emulator/

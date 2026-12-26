@@ -1,4 +1,4 @@
-"""Start Strandly on this computer and keep it running until Ctrl-C. Called by start.sh."""
+"""Start Strandly and keep it running until the container is stopped (compose.yaml runs this)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-import webbrowser
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -42,7 +41,7 @@ def _identity() -> dict[str, str]:
 
 def _environment(identity: dict[str, str], ports: dict[str, int]) -> dict[str, str]:
     # Nothing here may reach a real AWS account: no profile, no real credentials, one local endpoint.
-    env = {k: v for k, v in os.environ.items() if not k.startswith("AWS_")}
+    env = {k: v for k, v in os.environ.items() if v and not k.startswith("AWS_")}
     function = f"arn:aws:lambda:{REGION}:{ACCOUNT}:function"
     pool = f"{REGION}_local"
     url = {name: f"http://127.0.0.1:{port}" for name, port in ports.items()}
@@ -95,7 +94,7 @@ class Services:
 
     def start(self, name: str, python: str, env: dict[str, str]) -> None:
         log = open(STATE / "logs" / f"{name}.log", "ab")  # noqa: SIM115 - the child keeps it
-        # Its own process group, so Ctrl-C reaches only this launcher, which stops them in order.
+        # Its own process group, so a stop reaches only this launcher, which stops them in order.
         process = subprocess.Popen(
             [python, str(HERE / f"{name}.py")],
             cwd=STATE,
@@ -137,16 +136,12 @@ class Services:
                     process.wait()
 
 
-def _free(ports: dict[str, int]) -> None:
-    import socket
-
-    for name, port in ports.items():
-        with socket.socket() as probe:
-            if probe.connect_ex(("127.0.0.1", port)) == 0:
-                raise SystemExit(
-                    f"Port {port} ({name}) is in use. Is Strandly already running? "
-                    f"Otherwise change {name.upper()}_PORT in .env."
-                )
+def _sandbox_key() -> None:
+    """The key that lets the agent into the sandbox. Only its public half is shared."""
+    key = STATE / "sandbox_key"
+    if not key.exists():
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    Path("/sandbox-key/authorized_keys").write_text(key.with_suffix(".pub").read_text())
 
 
 def main() -> None:
@@ -162,13 +157,10 @@ def main() -> None:
         raise SystemExit(
             "A GitHub token is set, so STRANDLY_ALLOWED_OWNERS must name your account in .env."
         )
-    ports = {
-        name: int(os.environ.get(f"{name.upper()}_PORT") or default)
-        for name, default in (("emulator", 4566), ("agent", 8080), ("portal", 5180))
-    }
-    _free(ports)
+    ports = {"emulator": 4566, "agent": 8080, "portal": int(os.environ["PORTAL_PORT"])}
     (STATE / "logs").mkdir(parents=True, exist_ok=True)
     STATE.chmod(0o700)
+    _sandbox_key()
     identity = _identity()
     env = _environment(identity, ports)
 
@@ -203,10 +195,9 @@ def main() -> None:
         services.wait_for("agent", f"http://127.0.0.1:{ports['agent']}/ping")
         link = f"http://127.0.0.1:{ports['portal']}/?key={identity['key']}"
         print(
-            f"\nStrandly is running. Open it here (keep this link private):\n\n  {link}\n\nCtrl-C stops it."
+            f"\nStrandly is running. Open it here (keep this link private):\n\n  {link}\n",
+            flush=True,
         )
-        if os.environ.get("OPEN_BROWSER", "on") == "on":
-            webbrowser.open(link)
         while (gone := services.stopped()) is None:
             time.sleep(1)
         raise SystemExit(
@@ -216,7 +207,7 @@ def main() -> None:
         pass
     finally:
         signal.signal(signal.SIGINT, signal.SIG_IGN)
-        print("\nSaving and stopping…")
+        print("Saving and stopping…", flush=True)
         services.stop()
 
 

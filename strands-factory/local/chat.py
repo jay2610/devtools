@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Terminal chat with a Strands Factory agent running on this computer (stdlib only).
 
-python3 chat.py                      interactive
-python3 chat.py -p "your message"    one message, then exit
-python3 chat.py -s my-session        continue a named session
+docker compose exec app python local/chat.py                      interactive
+docker compose exec app python local/chat.py -p "your message"    one message, then exit
+docker compose exec app python local/chat.py -s my-session        continue a named session
 """
 
 import argparse
@@ -21,7 +21,7 @@ IDENTITY = Path(__file__).resolve().parent / "state" / "local.json"
 def send(prompt: str, session: str) -> bool:
     body = json.dumps({"prompt": prompt, "sessionId": session, "stream": True}).encode()
     if not IDENTITY.exists():
-        print("Strandly hasn't been started here yet. Run start.sh first.", file=sys.stderr)
+        print("Strandly hasn't been started here yet. Start it first.", file=sys.stderr)
         return False
     key = json.loads(IDENTITY.read_text())["key"]
     request = urllib.request.Request(
@@ -48,7 +48,7 @@ def send(prompt: str, session: str) -> bool:
         return False
     except urllib.error.URLError as error:
         print(
-            f"Can't reach the agent at {URL} ({error.reason}). Is start.sh running?",
+            f"Can't reach the agent at {URL} ({error.reason}). Is Strandly running?",
             file=sys.stderr,
         )
         return False
