@@ -1,0 +1,5 @@
+# Your settings, data and the emulator's environment
+settings.env
+state/
+workspace/
+.emulator/
