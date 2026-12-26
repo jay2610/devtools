@@ -6,12 +6,7 @@ The web portal, chat, attachments, schedules, memory and GitHub mentions, with n
 
 You need git, Docker, [uv](https://docs.astral.sh/uv/) and Node with npm. Run everything from this folder (`strands-factory/local`).
 
-1. Store your Anthropic API key once. The command asks for the key without showing it:
-
-       security add-generic-password -U -a "$USER" -s strands-factory-anthropic -w
-
-   That is for macOS. On Linux, set `ANTHROPIC_API_KEY` in the shell that runs `start.sh`.
-
+1. Run `cp .env.example .env`, open `.env` in an editor and fill in `ANTHROPIC_API_KEY`. Git ignores this file.
 2. Start Docker (OrbStack or Docker Desktop), then run `bash start.sh`.
 3. Open the link it prints. The link signs that browser in, so keep it private.
 
@@ -21,8 +16,8 @@ Ctrl-C saves and stops everything. Schedules only run while it is running. A run
 
 ## GitHub mentions (off until you do this)
 
-1. In `settings.env`, set `OWNER_GITHUB` (your login), `STRANDLY_ALLOWED_OWNERS` (accounts or `owner/repo` it may write to) and `STRANDLY_MENTION_HANDLE` (the login the token belongs to).
-2. Store that account's token: `security add-generic-password -U -a "$USER" -s strands-factory-github -w`
+1. In `.env`, set `OWNER_GITHUB` (your login), `STRANDLY_ALLOWED_OWNERS` (accounts or `owner/repo` it may write to) and `STRANDLY_MENTION_HANDLE` (the login the token belongs to).
+2. Set `STRANDLY_GITHUB_TOKEN` to that account's token.
 3. Restart. It checks for mentions every 5 minutes, and only yours start a run.
 
 GitHub doesn't notify an account about its own comments, so mentions need a second GitHub account for Strandly.
@@ -42,9 +37,9 @@ The Today, Issues and PRs pages use a separate token that you paste in the porta
 - `state/`: chats, schedules, memory and logs (`state/logs`). Back this folder up.
 - `workspace/`: files Strandly works on, the only folder its commands can see.
 - `services/`: the code that connects the pieces.
-- `settings.env`: your settings, copied from `settings.example.env` at the first start.
+- `.env`: your keys and settings. `.env.example` lists what can go in it.
 
-Git ignores `state/`, `workspace/` and `settings.env`. `git clean -x` would delete them, so don't run it here.
+Git ignores `state/`, `workspace/` and `.env`. `git clean -x` would delete them, so don't run it here.
 
 ## Get new Strands features
 

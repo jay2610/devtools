@@ -145,7 +145,7 @@ def _free(ports: dict[str, int]) -> None:
             if probe.connect_ex(("127.0.0.1", port)) == 0:
                 raise SystemExit(
                     f"Port {port} ({name}) is in use. Is Strandly already running? "
-                    f"Otherwise change {name.upper()}_PORT in settings.env."
+                    f"Otherwise change {name.upper()}_PORT in .env."
                 )
 
 
@@ -154,13 +154,13 @@ def main() -> None:
     signal.signal(signal.SIGINT, signal.default_int_handler)
     signal.signal(signal.SIGHUP, lambda *_: sys.exit(0))
     if not os.environ.get("ANTHROPIC_API_KEY"):
-        raise SystemExit("No Anthropic API key found. See README.md, step 1.")
+        raise SystemExit("No Anthropic API key found. Add it to .env.")
     if os.environ.get("STRANDLY_GITHUB_TOKEN") and not os.environ.get(
         "STRANDLY_ALLOWED_OWNERS", ""
     ).strip(" ,"):
         # Upstream would fall back to the Strands organizations' repositories.
         raise SystemExit(
-            "A GitHub token is set, so STRANDLY_ALLOWED_OWNERS must name your account in settings.env."
+            "A GitHub token is set, so STRANDLY_ALLOWED_OWNERS must name your account in .env."
         )
     ports = {
         name: int(os.environ.get(f"{name.upper()}_PORT") or default)
