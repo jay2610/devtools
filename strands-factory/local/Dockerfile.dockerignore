@@ -1,0 +1,14 @@
+# Keys, chats and anything built on this computer stay out of the image.
+local/.env
+local/state
+local/workspace
+**/.env
+**/.venv
+**/.emulator
+**/node_modules
+**/dist
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
+**/cdk.out
